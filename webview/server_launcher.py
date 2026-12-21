@@ -129,6 +129,11 @@ def main():
         # the client and those checks answer "localhost" for the whole internet.
         # forwarded_allow_ips pins WHOSE X-Forwarded-For is believed: the local
         # proxy's, never a header a remote client sets itself.
+        # FORWARDED_ALLOW_IPS names the reverse proxy whose X-Forwarded-*
+        # headers are trusted. The local default remains loopback-only;
+        # container platforms (Nibrun) set a broader address or "*" since the
+        # platform edge is the only ingress and terminates HTTPS.
+        forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
         uvicorn.run(
             app, 
             host=args.host, 
@@ -136,7 +141,7 @@ def main():
             log_level=args.log_level.lower(),
             access_log=True,
             proxy_headers=True,
-            forwarded_allow_ips="127.0.0.1",
+            forwarded_allow_ips=forwarded_allow_ips,
         )
     except Exception as e:
         logger.error(f"Failed to start server: {e}", exc_info=True)

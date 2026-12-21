@@ -16,6 +16,9 @@ export WEBGATE_PORT="${WEBGATE_PORT:-$APP_PORT}"
 export TMPDIR="${TMPDIR:-/tmp}"
 export PATH="/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 export PYTHONPATH="/app${PYTHONPATH:+:$PYTHONPATH}"
+# Nibrun terminates HTTPS at its edge and is the only ingress to the guest, so
+# trust its X-Forwarded-Proto/Host headers for scheme-correct CSRF origins.
+export FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-*}"
 
 # Nibrun's guest has 256 MiB of RAM. Keep glibc's per-thread arenas small and
 # avoid writing bytecode into the image layer.
