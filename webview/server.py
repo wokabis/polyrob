@@ -291,7 +291,7 @@ async def startup_event():
     try:
         from core.container import DependencyContainer
         from core.config import BotConfig
-        from polyrob.app.initialization import initialize_core
+        from polyrob.app.initialization import initialize_core, initialize_modules
 
         # Create config first (required for container initialization)
         config = BotConfig()
@@ -302,6 +302,18 @@ async def startup_event():
         # This is all webview needs - auth services are in polyrob-api.service!
         await initialize_core(_container)
         logger.info("✅ Core services initialized (database, memory, cache)")
+
+        # This single-process deployment has no separate polyrob-api.service, so
+        # the LLM manager must be built here. TaskAgent.chat_once() resolves its
+        # models through container 'llm'; without it every chat fails with
+        # "No LLM client available". initialize_modules also creates the
+        # database (already present) and LLM manager, and is fail-open here.
+        try:
+            await initialize_modules(_container)
+            logger.info("✅ Modules initialized (LLM manager available)")
+        except Exception as mod_err:
+            logger.error("❌ Failed to initialize modules/LLM manager: %s", mod_err,
+                         exc_info=True)
 
         # ✅ ARCHITECTURE FIX:
         # Webview does NOT initialize auth services (balance_manager, tier_manager, etc.)
@@ -787,6 +799,19 @@ try:
 except Exception as e:
     KNOWLEDGE_ROUTER_MOUNTED = False
     _record_unmounted("knowledge", e)
+
+# OpenAI-compatible /v1 surface (chat/completions, models, images/generations),
+# mounted into the single-process console when OPENAI_COMPAT_API_ENABLED is on.
+# Uses the same JWT/cookie auth as the rest of the console (Bearer <JWT> works).
+OPENAI_COMPAT_MOUNTED = False
+try:
+    from api.openai_compat.router import router as openai_compat_router, openai_compat_enabled
+    if openai_compat_enabled():
+        _fastapi.include_router(openai_compat_router)
+        OPENAI_COMPAT_MOUNTED = True
+        logger.info("✅ OpenAI-compatible /v1 surface mounted (chat, models, images)")
+except Exception as e:
+    _record_unmounted("openai_compat", e)
 
 # The activity stream has no HTTP route (the /activity page is gone): it is the
 # `activity` Socket.IO room below, gated in `join_activity`.

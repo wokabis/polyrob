@@ -1,0 +1,49 @@
+# Slim single-process image for Nibrun (1 vCPU, 256 MiB RAM, 8 GiB /app/data).
+# The upstream Dockerfile installs the full server/browser/memory-vector/docs/
+# media extras and Chromium, which does not fit Nibrun's guest. This image runs
+# only the multi-tenant console and OpenAI-compatible API on top of the hashed
+# `polyrob[server]` dependency closure in deploy/requirements-nibrun.txt.
+#
+# Nibrun's OCI contract does not import ENTRYPOINT, CMD, ENV or WORKDIR, so the
+# deployment sets program=/app/deploy/entrypoint.sh and workingDirectory=/app.
+# Build for linux/amd64:
+#   docker build --platform linux/amd64 -f deploy/Dockerfile.nibrun -t polyrob-nibrun .
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Install the pinned, hash-checked runtime closure first so source edits do not
+# invalidate the dependency layer.
+COPY deploy/requirements-nibrun.txt /tmp/requirements-nibrun.txt
+RUN pip install --no-cache-dir --require-hashes --prefer-binary \
+      -r /tmp/requirements-nibrun.txt \
+ && rm -f /tmp/requirements-nibrun.txt
+
+# Copy the adapted polyrob source. Nothing in the image is secret: owner and
+# JWT configuration are supplied as Nibrun app environment variables.
+COPY . /app
+
+RUN chmod 0755 /app/deploy/entrypoint.sh \
+ && install -d -m 0750 -o 65534 -g 65534 /app/data /app/data/.polyrob /app/data/logs
+
+# Nibrun runs the image's files as UID/GID 65534 (nobody). /app stays read-only
+# and /app/data is the persistent writable volume.
+USER 65534:65534
+
+ENV HOME=/app/data \
+    POLYROB_DATA_DIR=/app/data \
+    POLYROB_HOME=/app/data/.polyrob \
+    WEBVIEW_INSTALL_PREFIX=/app/data \
+    WEBGATE_HOST=0.0.0.0 \
+    TMPDIR=/tmp \
+    PYTHONPATH=/app \
+    MALLOC_ARENA_MAX=2
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/deploy/entrypoint.sh"]

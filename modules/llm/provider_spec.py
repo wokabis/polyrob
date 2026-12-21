@@ -805,6 +805,64 @@ BUILTIN_SPECS: Tuple[ProviderSpec, ...] = (
         fallback_eligible=False, builtin=True, subscription=True, prompt_in_init=False,
         tos_note="Connects your MiniMax subscription seat via OAuth.",
     ),
+    # ------------------------------------------------------------------
+    # Keyless (no-API-key) AI providers. These endpoints accept requests
+    # with NO Authorization header at all; OpenAICompatClient omits the
+    # header for AuthType.NONE (several gateways reject a sentinel Bearer).
+    # ------------------------------------------------------------------
+    ProviderSpec(
+        name="kilo-free", display_name="Kilo Gateway (free models)",
+        auth_type=AuthType.NONE, env_key=None,
+        transport=Transport.CHAT_COMPLETIONS,
+        base_url="https://api.kilo.ai/api/gateway",
+        supports_native_tools=False, supports_vision=False,
+        default_model="openrouter/free",
+        models=("openrouter/free", "kilo-auto/free"),
+        fallback_eligible=False, subscription=True, builtin=True, prompt_in_init=False,
+        tos_note="Keyless Kilo Gateway free-tier models; subject to provider rate limits.",
+    ),
+    ProviderSpec(
+        name="pollinations", display_name="Pollinations AI",
+        auth_type=AuthType.NONE, env_key=None,
+        transport=Transport.CHAT_COMPLETIONS,
+        base_url="https://text.pollinations.ai/openai",
+        supports_native_tools=False, supports_vision=False,
+        default_model="openai",
+        models=("openai", "openai-fast"),
+        fallback_eligible=False, subscription=True, builtin=True, prompt_in_init=False,
+        tos_note="Keyless Pollinations text and image generation; free tier is rate-limited.",
+    ),
+    ProviderSpec(
+        name="apisfreellm", display_name="APISFRELLM",
+        auth_type=AuthType.NONE, env_key=None,
+        transport=Transport.CHAT_COMPLETIONS,
+        base_url="https://api.apisfreellm.com/v1",
+        supports_native_tools=False, supports_vision=False,
+        default_model="free-ai", models=("free-ai",),
+        fallback_eligible=False, subscription=True, builtin=True, prompt_in_init=False,
+        tos_note="Keyless free AI endpoint; subject to provider rate limits.",
+    ),
+    ProviderSpec(
+        name="vlm-gateway", display_name="VLM Gateway",
+        auth_type=AuthType.NONE, env_key=None,
+        transport=Transport.CHAT_COMPLETIONS,
+        base_url="https://gateway.vlm.run/v1/openai",
+        supports_native_tools=False, supports_vision=False,
+        default_model="qwen/qwen3.5-0.8b",
+        models=("qwen/qwen3.5-0.8b", "google/diffusiongemma-26b-a4b-it"),
+        fallback_eligible=False, subscription=True, builtin=True, prompt_in_init=False,
+        tos_note="Keyless VLM Gateway; some models require an entitled account.",
+    ),
+    ProviderSpec(
+        name="ovhcloud", display_name="OVHcloud AI Endpoints",
+        auth_type=AuthType.NONE, env_key=None,
+        transport=Transport.CHAT_COMPLETIONS,
+        base_url="https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        supports_native_tools=False, supports_vision=False,
+        default_model="Qwen3.8-27B", models=("Qwen3.8-27B",),
+        fallback_eligible=False, subscription=True, builtin=True, prompt_in_init=False,
+        tos_note="Keyless OVHcloud AI Endpoints demo model; subject to provider rate limits.",
+    ),
 )
 
 

@@ -173,6 +173,18 @@ class ChatCompletionResponse(BaseModel):
         )
 
 
+class ImageGenerationRequest(BaseModel):
+    """OpenAI-compatible text-to-image request served by Pollinations."""
+    prompt: str
+    model: str = "pollinations"
+    n: int = 1
+    size: Optional[str] = None
+    response_format: str = "b64_json"
+    user: Optional[str] = None
+
+    model_config = ConfigDict(extra="allow")
+
+
 class _ModelCard(BaseModel):
     id: str
     object: str = "model"

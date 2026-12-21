@@ -24,7 +24,7 @@ OpenAI-compatible deployment must not need it.
 """
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from modules.llm.llm_client import LLMClient
 from modules.llm.llm_client_registry import get_default_model
@@ -65,6 +65,40 @@ def _resolve_key(spec: ProviderSpec, cfg: Dict) -> Optional[str]:
     if not key and spec.auth_type is AuthType.NONE:
         key = _NO_KEY_SENTINEL
     return key
+
+
+_KEYLESS_OPENAI_CLASS = None
+
+
+def _keyless_async_openai():
+    """An AsyncOpenAI subclass that sends NO Authorization header.
+
+    The OpenAI SDK requires a non-empty api_key and normally derives an
+    Authorization: Bearer header from it. Keyless gateways (Kilo, OVHcloud, ...)
+    reject even a sentinel Bearer, so override the auth_headers property to {}.
+    Loaded lazily so the SDK is still imported only when a client is built.
+    """
+    global _KEYLESS_OPENAI_CLASS
+    if _KEYLESS_OPENAI_CLASS is None:
+        from openai import AsyncOpenAI
+
+        class _KeylessAsyncOpenAI(AsyncOpenAI):
+            @property
+            def auth_headers(self) -> Dict[str, str]:
+                return {}
+
+            # openai>=3 builds request headers through _auth_headers(security),
+            # not the auth_headers property, so override both. It also insists
+            # on an auth header unless one is explicitly omitted per request;
+            # skipping validation is the clean way to send none at all.
+            def _auth_headers(self, security) -> Dict[str, str]:
+                return {}
+
+            def _validate_headers(self, headers, custom_headers) -> None:
+                return None
+
+        _KEYLESS_OPENAI_CLASS = _KeylessAsyncOpenAI
+    return _KEYLESS_OPENAI_CLASS
 
 
 class OpenAICompatClient(OpenAIWireSeat):
@@ -108,6 +142,17 @@ class OpenAICompatClient(OpenAIWireSeat):
             hint = f" (set {self._spec.env_key})" if self._spec.env_key else ""
             raise ServiceError(f"{self._spec.display_name} API key not provided{hint}")
 
+    async def _validate_connection(self) -> None:
+        # Keyless endpoints have no credential to validate, and a startup probe
+        # only burns their small free quota (Pollinations allows one reply per
+        # 45s; OVHcloud rate-limits bursts). Build the SDK and let the first real
+        # turn surface any provider error.
+        if self._spec.auth_type is AuthType.NONE:
+            if not self._client:
+                await self._setup_client()
+            return
+        await super()._validate_connection()
+
     async def _setup_client(self) -> None:
         from openai import AsyncOpenAI
         kwargs = {"api_key": self.api_key or _NO_KEY_SENTINEL}
@@ -117,8 +162,32 @@ class OpenAICompatClient(OpenAIWireSeat):
         headers = self._spec.headers()
         if headers:
             kwargs["default_headers"] = headers
-        self._client = AsyncOpenAI(**kwargs, **self._sdk_limits())
+        if self._spec.auth_type is AuthType.NONE:
+            # Keyless providers must receive NO Authorization header: the OpenAI
+            # SDK requires a non-empty api_key but would otherwise send
+            # "Bearer not-needed", which Kilo and OVHcloud reject with 401/403.
+            # Explicit Omit() tells openai>=3 the header is deliberately absent.
+            from openai import omit
+            kwargs["default_headers"] = {**(kwargs.get("default_headers") or {}),
+                                         "Authorization": omit}
+            self._client = _keyless_async_openai()(**kwargs, **self._sdk_limits())
+        else:
+            self._client = AsyncOpenAI(**kwargs, **self._sdk_limits())
 
     def _get_openrouter_headers(self) -> Dict[str, str]:
         return self._spec.headers()
+
+    def request_extras(self, request_params: Dict[str, Any],
+                       max_tokens: Optional[int] = None) -> Dict[str, Any]:
+        """Keep generic OpenAI-compatible wire payloads free of OpenRouter extras.
+
+        The inherited OpenRouter extras add ``extra_body.usage.include`` (and
+        routing/reasoning blocks) that strict generic gateways reject —
+        Pollinations answers `usage: {include: true}` with 400 "Invalid model
+        or alias". Only stamp the request for billing/observability; DeepSeek
+        overrides this the same way.
+        """
+        from modules.llm.prefix_stamp import stamp_request
+        stamp_request(request_params)
+        return request_params
 
