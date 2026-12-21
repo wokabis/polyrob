@@ -52,20 +52,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Make the GHCR package public for Nibrun
+      - name: Verify the image is publicly pullable
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          package="${GITHUB_REPOSITORY#*/}"
-          code=$(curl -sS -o /tmp/package.json -w '%{http_code}' -X PATCH \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/user/packages/container/${package}" \
-            -d '{"visibility":"public"}')
-          echo "package visibility response: HTTP ${code}"
-          cat /tmp/package.json
+          test -n "${DIGEST}"
+          repo="${IMAGE#ghcr.io/}"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
+          test -n "${token}" -a "${token}" != "null"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json' \
+            "https://ghcr.io/v2/${repo}/manifests/${DIGEST}")
+          echo "anonymous manifest HTTP ${code}"
+          test "${code}" = "200"
 
       - name: Record image digest
         run: |

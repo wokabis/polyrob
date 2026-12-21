@@ -14,6 +14,7 @@ export WEBVIEW_INSTALL_PREFIX="${WEBVIEW_INSTALL_PREFIX:-$DATA_DIR}"
 export WEBGATE_HOST="${WEBGATE_HOST:-0.0.0.0}"
 export WEBGATE_PORT="${WEBGATE_PORT:-$APP_PORT}"
 export TMPDIR="${TMPDIR:-/tmp}"
+export PATH="/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 export PYTHONPATH="/app${PYTHONPATH:+:$PYTHONPATH}"
 
 # Nibrun's guest has 256 MiB of RAM. Keep glibc's per-thread arenas small and
@@ -32,4 +33,4 @@ export MEMORY_BACKEND="${MEMORY_BACKEND:-sqlite}"
 
 mkdir -p "$DATA_DIR" "$POLYROB_HOME" "$WEBVIEW_INSTALL_PREFIX/logs" "$TMPDIR" 2>/dev/null || true
 
-exec python -m webview.server_launcher "$@"
+exec /usr/local/bin/python3 -m webview.server_launcher "$@"
